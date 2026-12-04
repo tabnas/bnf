@@ -41,6 +41,7 @@ GBNF
 [Ll]ookaround
 [Mm]atchers
 [Mm]etacharacters
+npm
 [Nn]ullable
 [Pp]arse
 Paull
