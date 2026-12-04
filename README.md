@@ -1,5 +1,13 @@
 # @tabnas/bnf
 
+<!-- tabnas-badges -->
+[![npm](https://tabnas.github.io/status/badges/bnf-npm.svg)](https://www.npmjs.com/package/@tabnas/bnf)
+[![CI](https://github.com/tabnas/bnf/actions/workflows/ci.yml/badge.svg)](https://github.com/tabnas/bnf/actions/workflows/ci.yml)
+[![go](https://tabnas.github.io/status/badges/bnf-go.svg)](https://pkg.go.dev/github.com/tabnas/bnf/go)
+[![crates.io](https://tabnas.github.io/status/badges/bnf-crate.svg)](https://crates.io/crates/tabnas-bnf)
+[![tabnas standard](https://tabnas.github.io/status/badges/bnf-standard.svg)](https://tabnas.github.io/status/)
+<!-- /tabnas-badges -->
+
 The shared compiler behind the BNF-family grammar front-ends for the
 [tabnas](https://github.com/tabnas/parser) parsing engine.
 
