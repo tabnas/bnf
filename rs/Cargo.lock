@@ -162,7 +162,9 @@ dependencies = [
 
 [[package]]
 name = "tabnas-parser"
-version = "0.12.12"
+version = "0.12.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e747c5630cb841b6d6d1a683c0c020c4c7892fe6eed976c6448491d9a73de3b9"
 dependencies = [
  "indexmap",
  "regex",

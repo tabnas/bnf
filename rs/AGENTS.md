@@ -275,11 +275,12 @@ many the substitution can add to the grammar it was given.
 
 `make test-rs` from the repository root is the fast loop. `ci/rust/run.sh`
 is the full gate and is what CI would run: it adds `cargo fmt --check`, a
-build, doctests, the lockfile check and the MSRV pin. The doctests
-include `README.md` through a `#[cfg(doctest)]` include in `src/lib.rs`,
-so every `rust` fence in the README is compiled and run as written: keep
-each one a complete `fn main` example. The engine must be a sibling
-checkout at `../../parser`.
+build, doctests, `--locked` on every command and the MSRV pin. The
+doctests include `README.md` through a `#[cfg(doctest)]` include in
+`src/lib.rs`, so every `rust` fence in the README is compiled and run as
+written: keep each one a complete `fn main` example. The engine comes from
+crates.io, at the version `Cargo.lock` records; no checkout beside this
+repository is read.
 
 The README is in the published set and is gated by
 [`../docs/STYLE-GUIDE.md`](../docs/STYLE-GUIDE.md): no em dashes in

@@ -28,7 +28,7 @@ test-go:
 clean-go:
 	cd ../go && go clean -cache
 
-# Rust (the crate in ../rs; the engine is a sibling checkout)
+# Rust (the crate in ../rs; the engine comes from crates.io)
 build-rs:
 	cd ../rs && cargo build --all-targets
 

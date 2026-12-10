@@ -118,9 +118,8 @@ dependents, so `tabnas-bnf` alone does not put `tabnas` in your extern
 prelude, and the examples above that name `tabnas::Tabnas` would not
 resolve.
 
-In this repository, `Cargo.toml` takes the engine by path from a sibling
-checkout instead. The release workflow swaps that path for a crates.io
-version when it publishes this crate.
+In this repository, `Cargo.toml` takes the engine from crates.io in the
+same way, at the version `Cargo.lock` records.
 
 ## Differences from the canonical TypeScript
 
@@ -156,8 +155,8 @@ not the grammar:
 
 ## Build and test
 
-The engine is a path dependency on the sibling checkout, so there is
-nothing to fetch:
+Every dependency comes from crates.io, at the version `Cargo.lock`
+records:
 
 ```bash
 cargo test --all-targets
