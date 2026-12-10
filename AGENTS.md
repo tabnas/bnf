@@ -295,16 +295,20 @@ order of authority:
    grades a stale `dist/` — which reads exactly like a failure in this
    tree.
 
-   The Rust half runs each sibling's own Rust gate, `ci/rust/run.sh`.
-   Nothing is swapped in for it, because every front-end crate already
-   depends on this one by path, as `../../bnf/rs`. That path reaches this
-   tree only when this checkout is the `bnf` directory beside the
-   siblings, so the script refuses a checkout under any other name rather
-   than grade some other bnf. The gates also need the sibling crates they
-   name: `parser` and `support` beside abnf and ebnf, and `parser` and
-   `abnf` beside gbnf. They need `cargo` too, and without it the run fails.
-   abnf's gate is the slow one, several minutes, most of it the
-   conformance sweep that budgets each compile at 60 s.
+   The Rust half runs each sibling's own Rust gate, `ci/rust/run.sh`, on
+   a copy of the sibling in a temp dir. The front-end crates take
+   `tabnas-bnf` from crates.io, so the script puts this tree in its place
+   with a `[patch.crates-io]` entry in a Cargo config file above the
+   copies, which no manifest names, and runs `cargo update -p tabnas-bnf`
+   so that the copy's `Cargo.lock` takes it; the gate's own `--locked`
+   then holds every command to that lock. Cargo takes a patch only where
+   its version meets the requirement it stands in for, and otherwise
+   builds the published crate with a warning, so the script prints
+   `cargo tree -i tabnas-bnf` for each copy and fails the run unless it
+   names this tree's `rs/`. The gates need no checkout beside the
+   sibling, and they need `cargo`: without it the run fails. abnf's gate
+   is the slow one, several minutes, most of it the conformance sweep
+   that budgets each compile at 60 s.
 
    A sibling that is not checked out fails the run rather than being
    skipped, and so does a requested half that a named sibling does not

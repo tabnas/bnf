@@ -15,25 +15,31 @@
 # pointed at go/ through a workspace file in a temp dir.
 #
 # The Rust half runs each sibling's own Rust gate, ci/rust/run.sh, the
-# script that sibling's rust.yml runs. Nothing is swapped in for it: every
-# front-end crate depends on this one by PATH,
-# `tabnas-bnf = { path = "../../bnf/rs" }`, so a sibling beside this
-# checkout already builds against it -- provided this checkout IS the
-# ../bnf those paths name. Under any other directory name they would build
-# some other bnf, or none, so that is refused rather than graded. The gates
-# also need the other sibling crates they name (parser and support, and
-# abnf for gbnf) checked out beside them, and each gate says which is
-# missing. This half is what the other two cannot see: bnf 0.1.20 and
-# 0.1.21 made the Rust compiles of ipv6.abnf, jid.abnf and jsonpath.abnf
-# five to ten times slower, which put them past the 60 s budget of abnf's
-# Rust conformance sweep on CI (tabnas/abnf#95), and both shipped while
-# this script, which had no Rust half, stayed green.
+# script that sibling's rust.yml runs, on a COPY of the sibling made in
+# the temp dir. Every front-end crate takes tabnas-bnf from crates.io, so
+# this tree reaches it only through a patch: a Cargo config file above the
+# copies, in no checkout, replaces the registry crate with this tree's rs/
+# wherever the copy's graph has it, tabnas-abnf under gbnf's tests
+# included. `cargo update -p tabnas-bnf` moves the copy's Cargo.lock onto
+# the patch, in that one entry, and the gate then runs as the sibling
+# wrote it, its own --locked holding every command to that lock. cargo
+# takes a patch only where its version meets the requirement it stands in
+# for, and otherwise builds the published crate with a warning and
+# nothing more, so the inverted tree, `cargo tree -i tabnas-bnf`, is
+# printed for each copy, and a copy whose tabnas-bnf is not this tree's
+# rs/ fails the run rather than being graded. This half is what the other
+# two cannot see: bnf 0.1.20 and 0.1.21 made the Rust compiles of
+# ipv6.abnf, jid.abnf and jsonpath.abnf five to ten times slower, which
+# put them past the 60 s budget of abnf's Rust conformance sweep on CI
+# (tabnas/abnf#95), and both shipped while this script, which had no Rust
+# half, stayed green.
 #
 # Nothing in any checkout is left modified. The sibling's installed
 # @tabnas/bnf is moved aside and restored on exit, failure included, and
 # no go.mod is touched -- the workspace file lives outside every repo, the
-# way AGENTS.md requires. Each Rust gate puts back any Cargo.lock that
-# cargo rewrote.
+# way AGENTS.md requires. The Rust half writes only in its copies, which
+# are removed on exit with the rest of the temp dir, and builds into a
+# target dir there too unless CARGO_TARGET_DIR names one.
 #
 # Only the bnf dependency is swapped. Everything else resolves the way it
 # normally does for that sibling, so a failure here is about this tree and
@@ -160,20 +166,12 @@ if wants rs; then
     echo 'downstream: install Rust, or leave the Rust half out: RUNTIMES="ts go"' >&2
     exit 1
   fi
-  # Every sibling crate names this one as ../../bnf/rs. The siblings sit
-  # at $ROOT/.., so that path reaches this tree only when this tree is
-  # $ROOT/../bnf -- the same directory, not merely one with the name.
-  if ! [ "$ROOT/../bnf" -ef "$ROOT" ]; then
-    echo "downstream: the Rust half needs this tree at $(dirname "$ROOT")/bnf" >&2
-    echo "downstream: the sibling crates depend on ../../bnf/rs by path, so from" >&2
-    echo "downstream: $ROOT they would build some other bnf, or none" >&2
-    exit 1
-  fi
-  for s in parser support; do
-    if [ -d "$ROOT/../$s" ]; then
-      echo "==> $s, a sibling crate of the Rust half $(state "$ROOT/../$s")"
-    fi
-  done
+  # The patch every copy is built with. It sits above the copies, where
+  # cargo reads it from each directory below, so no manifest names it, the
+  # copies' included. A literal TOML string: a path is taken as written.
+  mkdir -p "$WORK/rs/.cargo"
+  printf "[patch.crates-io]\ntabnas-bnf = { path = '%s/rs' }\n" "$ROOT" \
+    > "$WORK/rs/.cargo/config.toml"
 fi
 
 # Every step this run will take, for the "step i of N" in each header.
@@ -192,6 +190,34 @@ header() {
   step=$((step + 1))
   echo
   echo "==> $1, step $step of $total ($(( 100 * (step - 1) / total ))%)"
+}
+
+# The copy the Rust half grades, and the proof that its tabnas-bnf is this
+# tree: the copy's inverted tree is printed, and anything else in its
+# first line fails. The copy is the sibling's working tree without .git,
+# rs/target and ts/node_modules. Its ts/node_modules is a link to the
+# sibling's, which holds this tree's pack, because abnf's gate runs node
+# over ts/dist, which this run has just built.
+rs_copy() {
+  local copy="$WORK/rs/$1" tree
+  mkdir -p "$copy"
+  tar -C "$2" -cf - --exclude=./.git --exclude=./rs/target --exclude=./ts/node_modules . \
+    | tar -C "$copy" -xf - || return 1
+  if [ -d "$2/ts/node_modules" ]; then
+    ln -s "$2/ts/node_modules" "$copy/ts/node_modules" || return 1
+  fi
+  "$HEARTBEAT" "$1 (rs patch)" bash -c 'cd "$1/rs" && cargo update -p tabnas-bnf' _ "$copy" \
+    || return 1
+  tree=$(cd "$copy/rs" && cargo tree --locked -i tabnas-bnf) || return 1
+  printf '%s\n' "$tree"
+  case "${tree%%$'\n'*}" in
+    "tabnas-bnf v"*" ($ROOT/rs)") return 0 ;;
+  esac
+  echo "downstream: $1 does not build tabnas-bnf from $ROOT/rs, so its gate" >&2
+  echo "downstream: would grade another bnf. cargo takes a patch only where its" >&2
+  echo "downstream: version meets the requirement it stands in for: compare the" >&2
+  echo "downstream: version in rs/Cargo.toml here with what $1's rs/Cargo.toml asks for" >&2
+  return 1
 }
 
 # Only the TypeScript half, and the TypeScript build the Rust half makes,
@@ -260,7 +286,12 @@ for p in "${PEERS[@]}"; do
 
   if wants rs; then
     header "$p (rs)$at"; at=""
-    "$HEARTBEAT" "$p (rs)" bash "$peer/ci/rust/run.sh" || failed+=("$p (rs)")
+    if rs_copy "$p" "$peer"; then
+      CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$WORK/rs/target}" \
+        "$HEARTBEAT" "$p (rs)" bash "$WORK/rs/$p/ci/rust/run.sh" || failed+=("$p (rs)")
+    else
+      failed+=("$p (rs)")
+    fi
   fi
 done
 

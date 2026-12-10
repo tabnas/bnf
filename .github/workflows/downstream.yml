@@ -27,9 +27,10 @@ name: Downstream
 #
 # The paths are what reaches a front-end: the TypeScript source (and so
 # the packed dist/), the package manifest (its "files" decide what the
-# pack carries), the Go module, and the Rust crate, which every front-end
-# crate builds from by path. rs/ joined the list with the Rust half: until
-# then a change to the Rust port alone never ran this file.
+# pack carries), the Go module, and the Rust crate, which the Rust half
+# patches into each front-end's build in place of the published one. rs/
+# joined the list with the Rust half: until then a change to the Rust
+# port alone never ran this file.
 on:
   push:
     branches: [ '**' ]
@@ -140,22 +141,17 @@ jobs:
         with:
           node-version: '24.x'
 
-      # The front-end, and the sibling crates its rs/Cargo.toml names by
-      # path, each at its default branch as the front-end's own rust.yml
-      # clones them: parser and support for abnf and ebnf, parser and abnf
-      # for gbnf. This checkout is the ../bnf that every one of them names.
-      # The clones and installs run through scripts/heartbeat.sh, as in the
-      # job above.
-      - name: Clone the front-end and its sibling crates
+      # The front-end alone, at its default branch. Its crate takes every
+      # dependency from crates.io, and the script builds a copy of it with
+      # tabnas-bnf patched to this checkout's rs/, so no other checkout is
+      # needed. The clone and installs run through scripts/heartbeat.sh,
+      # as in the job above.
+      - name: Clone and install the front-end
         run: |
           set -e
-          for p in "$PEER" parser support abnf; do
-            if [ ! -d "$p" ]; then
-              echo "==> clone $p"
-              bnf/scripts/heartbeat.sh "clone $p" \
-                git clone --depth 1 "https://github.com/tabnas/$p.git" "$p"
-            fi
-          done
+          echo "==> clone $PEER"
+          bnf/scripts/heartbeat.sh "clone $PEER" \
+            git clone --depth 1 "https://github.com/tabnas/$PEER.git" "$PEER"
           bnf/scripts/heartbeat.sh "npm i ($PEER)" \
             bash -c 'cd "$1/ts" && npm i --no-audit --no-fund' _ "$PEER"
           bnf/scripts/heartbeat.sh "npm i (bnf)" \
