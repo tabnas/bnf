@@ -64,8 +64,9 @@ func reload(t *testing.T, which string, data any) *tabnas.Tabnas {
 }
 
 // The engine's JSON-builder fixture, when a sibling tabnas/parser
-// checkout has it (CI clones one). Skips rather than assert against a
-// grammar invented here.
+// checkout has it. CI clones none (admin ADR-34), so there this skips and
+// TestReducedTreeSpecStillParses holds the property alone. Skips rather
+// than assert against a grammar invented here.
 func engineFixture(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join("..", "..", "..", "parser", "ts", "test",

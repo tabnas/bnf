@@ -55,6 +55,30 @@ script or loop you write, and anything sent to the background.
 
 A quick command that finishes within 30 seconds needs nothing extra.
 
+## Core principle: every port depends on published releases
+
+**Every port depends only on published releases of its dependencies.**
+This is the maintainer's instruction: "for all ports, ts,go,rs, each
+repo MUST use public published versions of deps". It covers TypeScript,
+Go and Rust alike, and every manifest this repository commits:
+
+- **A committed manifest names a published version**: an npm range that
+  the npm registry resolves, a Go module version on the module proxy, a
+  crates.io version. Never a `file:`, `link:` or `portal:` specifier or
+  a bare path, a `replace` that leaves this repository, a committed
+  `go.work`, or a Cargo `path` that leaves this repository. A path inside
+  this repository, to a harness or a benchmark of its own, names no
+  other repository and stays.
+- **CI resolves what a consumer resolves.** Every workflow builds and
+  tests this repository against the registries, at the versions its
+  manifests and lockfiles name. None clones, links or builds another
+  repository in place of a dependency.
+- **A change in another repository arrives by its release.** It is
+  published there first, and this repository's manifest then moves to
+  that release, its latest, as the first core principle has it. A
+  sibling checkout linked for local work is never committed, and a test
+  passed against one says nothing of what a consumer installs.
+
 ## What this project is
 
 `@tabnas/bnf` is the **notation-neutral compiler** shared by the
@@ -135,7 +159,7 @@ needs is the proof.
 | `go/` | Go port (follows TS). |
 | `go/clib/` | `libtabnasbnf`, the C shared library, on the uniform tabnas C ABI (admin ADR-12: `tabnas_version`, `tabnas_grammar`, `tabnas_parse`, `tabnas_grammar_free`, `tabnas_free`). Its parse input is a serialized `GrammarSpec`; its value is `{recognition, pure}`. The files admin `tasks/adopt-clib.sh` stamps are **template-owned**: change the template and re-stamp. `reduce_test.go` is this repo's own and holds the reduction guarantees. |
 | `py/` | Python ctypes binding over `go/clib` (`recognition_spec`, `pure_spec`): `cd go/clib && ./build.sh`, then `cd py && python3 -m unittest -v`. |
-| `rs/` | Rust port (follows TS): the `tabnas-bnf` crate. Depends on the engine's `tabnas` crate via a `path` dependency on the sibling checkout (`../../parser/rs`). Library only. Holds its emitter to the TypeScript compiler's serialised output byte for byte in `rs/tests/oracle_test.rs`. See `rs/AGENTS.md`. |
+| `rs/` | Rust port (follows TS): the `tabnas-bnf` crate. Depends on the engine's `tabnas` crate, `tabnas-parser` on crates.io. Library only. Holds its emitter to the TypeScript compiler's serialised output byte for byte in `rs/tests/oracle_test.rs`. See `rs/AGENTS.md`. |
 | `ci/` | `ci/rust/run.sh`, the Rust gate: what `.github/workflows/rust.yml` runs, and what you run locally. The workflows once staged under `ci/workflows/` now live in `.github/workflows/`. |
 | `scripts/downstream.sh` | Runs the front-end suites against this working tree: `make downstream` locally, `.github/workflows/downstream.yml` in CI. |
 | `scripts/heartbeat.sh` | Runs a command and prints a line every 30 s until it ends. `scripts/downstream.sh` and the Downstream workflow run their long steps and installs through it. |
@@ -154,12 +178,12 @@ third-party `.abnf` files. After the split, all 300 of its tests passed
 unchanged. When you change something here, run that suite as well as
 this package's own; a green build here proves much less.
 
-**`ci.yml` does not run any of it.** `deps:` in `.github/workflows/ci.yml`
-clones what this package builds *against*, never what builds against it, so
-every front-end suite is downstream of a green run there. tabnas/bnf#41 is
-what that costs: `0.1.12` emitted correctly, the front-ends discarded part
-of it, and 185 gbnf tests plus 1 ebnf test were red for two weeks while
-this repo stayed green throughout.
+**`ci.yml` does not run any of it.** `.github/workflows/ci.yml` tests this
+package against what it builds *against*, as published, never against what
+builds against it, so every front-end suite is downstream of a green run
+there. tabnas/bnf#41 is what that costs: `0.1.12` emitted correctly, the
+front-ends discarded part of it, and 185 gbnf tests plus 1 ebnf test were
+red for two weeks while this repo stayed green throughout.
 
 **`.github/workflows/downstream.yml` does** (tabnas/bnf#48). It runs
 `scripts/downstream.sh`, the script behind `make downstream`, over abnf,
@@ -200,17 +224,18 @@ cd go && go build ./... && go test ./...
 cd rs && cargo test --all-targets && cargo test --doc
 ```
 
-The Rust crate resolves the engine as a sibling checkout
-(`tabnas = { package = "tabnas-parser", path = "../../parser/rs" }` in `rs/Cargo.toml`). The engine is
-on crates.io as `tabnas-parser`, and so is this crate, as `tabnas-bnf`, but
-the committed manifest stays path-only: `crates-release.yml` rewrites the
-path into a crates.io requirement only in the copy it publishes. A path
-dependency resolves to whatever version the sibling checkout holds, so
-`rs/Cargo.lock`'s entry for the engine moves whenever that checkout does.
-That is why `ci/rust/run.sh` runs cargo **without** `--locked` and checks
-the lockfile by diffing it with the engine's version exempted. `make test-rs`
+Every dependency comes from the registries, at the versions the manifests
+and lockfiles name: `@tabnas/*` from npm, `github.com/tabnas/*/go` from the
+module proxy, and the engine crate from crates.io
+(`tabnas = { package = "tabnas-parser", version = "0.12.22" }` in
+`rs/Cargo.toml`). This crate is on crates.io too, as `tabnas-bnf`, and
+`crates-release.yml` publishes the manifest as committed. `rs/Cargo.lock` is
+committed, and `ci/rust/run.sh` runs every cargo command `--locked`, so the
+gate tests the resolution the lock records: moving the engine to a newer
+release is a commit of `rs/Cargo.toml` and `rs/Cargo.lock` together. A
+sibling checkout linked for local work is never committed. `make test-rs`
 is the fast loop; `ci/rust/run.sh` is the full gate (fmt, build, tests,
-doctests, clippy, lockfile).
+doctests, clippy, all `--locked`).
 
 The repo-root `Makefile` also carries `publish-ts` and `publish-go`. Both
 **predate `release.yml` and are not the release path for anyone** — not an
@@ -436,25 +461,28 @@ on new engine behaviour is a **chain**, and the order is not optional:
 
 ```
 parser  merge -> release          (@tabnas/parser@X)
-bnf     bump go.mod to X -> merge -> release
+bnf     bump go.mod and rs/ to X -> merge -> release
 abnf    bump both -> merge -> release
 ```
 
-`deps: "parser"` in CI clones the sibling from *its default branch*, so this
-repo's `ci / go` goes green as soon as the engine's fix is on `main` — which
-is **not** the same as the release being usable. `go/go.mod` still names the
-old version, and a clean consumer resolving it gets the old engine. Bump the
-`require` in the same change, and verify it with **`GOWORK=off` and a
-`go.mod` carrying no `replace`** — see below, because one without the other
-still resolves to the sibling checkout.
+CI resolves the engine from the registries, at the versions this repo's
+manifests name, as a consumer does: the npm registry, the module proxy and
+crates.io. So the engine's fix reaches this repo's CI only once it is
+**released** and the manifests move to that release: `go/go.mod`'s
+`require`, `rs/Cargo.toml` with `rs/Cargo.lock`, and the TypeScript peer
+range where it has to move. Bump them in the same change, and verify the Go
+side with **`GOWORK=off` and a `go.mod` carrying no `replace`** — see below,
+because one without the other still resolves to a local checkout.
 
-Only Go usually needs the bump: the TypeScript peer range is wide, and most
-engine divergences repaired in Go were never wrong in TypeScript.
+Only Go and Rust usually need the bump: the TypeScript peer range is wide,
+and most engine divergences repaired in a port were never wrong in
+TypeScript.
 
 ### Never commit the local wiring
 
-Testing against unreleased siblings means `replace` directives and a
-workspace. None of it may reach a commit, and `git add -A` is how it does:
+Testing against unreleased siblings means `replace` directives, a
+workspace and a Cargo `path`. None of it may reach a commit, and
+`git add -A` is how it does:
 
 - `go mod edit -replace …=/abs/path` — CI reports it as
   `replacement directory /… does not exist`.
@@ -466,6 +494,9 @@ workspace. None of it may reach a commit, and `git add -A` is how it does:
   declared version of a module it replaces** with a local one, so it cannot
   tell you whether that version is sound. (It does still consult its members'
   `go.sum` files, writing any missing sums to `go.work.sum`.)
+- A `path` to a sibling crate in `rs/Cargo.toml`. In CI no checkout sits
+  beside this one, so it does not resolve, and `ci/rust/run.sh` runs
+  `--locked`, so a lock written against it fails there too.
 - Scratch files.
 
 **`GOWORK=off` disables the workspace and nothing else.** It does *not*

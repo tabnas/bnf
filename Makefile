@@ -1,10 +1,11 @@
 # Build, test and publish the TypeScript (ts/), Go (go/) and Rust (rs/)
 # implementations. ts/ is canonical; go/ and rs/ track it.
 #
-# TypeScript and Go build against the published @tabnas siblings (npm, the
-# Go proxy); admin/scripts/link.sh can point them at local checkouts instead
-# (node_modules symlinks + a go.work one level up). rs/ takes the engine
-# crate by path from a sibling checkout.
+# Every runtime builds against the published @tabnas packages, at the
+# versions the manifests and lockfiles name: npm, the Go module proxy and
+# crates.io. admin/scripts/link.sh can point TypeScript and Go at local
+# checkouts for local work (node_modules symlinks + a go.work one level up);
+# that wiring is never committed.
 
 .PHONY: all build test clean build-ts build-go build-rs test-ts test-go test-rs \
         clean-ts clean-go clean-rs downstream publish-ts publish-go version-rs \

@@ -41,22 +41,7 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      # Checked out into a NAMED directory. rs/Cargo.toml takes the
-      # engine as `path = "../../parser/rs"`, which resolves relative to
-      # rs/, so the engine has to sit beside this checkout rather than
-      # inside it. A bare `actions/checkout` into the workspace root
-      # leaves nowhere for the sibling to go.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          path: bnf
-
-      # Engine main, not a release: rs/Cargo.toml names the engine by path
-      # (tabnas-parser is on crates.io, but the committed manifest stays
-      # path-only), so this is the only resolution there is. It is also
-      # the one CI already uses for Go, so both ports are measured against
-      # the same engine.
-      - name: Clone the sibling engine
-        run: git clone --depth 1 https://github.com/tabnas/parser.git parser
 
       # Pinned to the MSRV in rs/Cargo.toml rather than to `stable`, so
       # this fails on a change that needs a newer compiler instead of
@@ -76,7 +61,10 @@ jobs:
           rustup toolchain install 1.85 --profile minimal --component rustfmt,clippy
           rustup default 1.85
 
-      # Everything lives in the script so this file and a contributor's
-      # local run cannot say different things.
+      # Everything else lives in the script, so this file and a
+      # contributor's local run cannot say different things. Every
+      # dependency comes from crates.io, at the version rs/Cargo.lock
+      # records, as a consumer of the crate gets it: no other repository
+      # is cloned.
       - name: Rust gate
-        run: bnf/ci/rust/run.sh
+        run: ci/rust/run.sh
